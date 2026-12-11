@@ -275,7 +275,11 @@ def build(ctx, kernel=None):
         probe = (['--reset-delay', str(int(spec['entry_probe_reset_delay']))]
                  if spec.get('entry_probe_reset_delay') else ['--no-reset'])
         screen = ['--panic-screen'] if spec.get('panic_screen') else []
-        stage2 = ['--no-stage2'] if spec.get('entry_probe_no_stage2') else []
+        bars = []
+        if spec.get('entry_probe_no_bars'):
+            bars = ['--no-entry-bars']
+        elif spec.get('entry_probe_no_stage2'):
+            bars = ['--no-stage2']
         if spec.get('entry_probe_reset_delay') and spec.get('entry_probe_reset_after'):
             # Stage 4 in place of stage 3: reset after the Nth call to SYMBOL in FUNCTION.
             probe += ['--reset-after', spec['entry_probe_reset_after'], '--in', spec.get('entry_probe_reset_in', '_arm_init'),
@@ -284,7 +288,7 @@ def build(ctx, kernel=None):
                 # At the call site, without making the call (and without the delay).
                 probe.append('--reset-before')
         script = ctx.tree / spec.get('entry_probe_script', 'scripts/patch-xnu-entry-probe.py')
-        run(['python3', script, payloads / 'kernel.macho', *screen, *stage2, *probe],
+        run(['python3', script, payloads / 'kernel.macho', *screen, *bars, *probe],
             cwd=ctx.tree, env=dict(os.environ, UNIXNU_UEFI=str(ctx.uefi or '')), log_file=ctx.logs / 'payload-patch.log')
         # The probes rewrite instructions inside __text, which the source corecrypto POST hashes.
         if b'_source_corecrypto14_bootstrap\0' in Path(kernel).read_bytes():
@@ -377,6 +381,7 @@ def build(ctx, kernel=None):
                    'adt_sha256': sha256_file(payloads / 'kernel.macho.adt'), 'kernel_args': line,
                    'trust_cache_sha256': sha256_file(trust) if trust else None, 'gpu_addon_sha256': sha256_file(addon) if addon else None,
                    'data_ramdisk_sha256': sha256_file(data) if data else None, 'skip_setup': bool(getattr(args, 'skip_setup', False)), 'panic_screen': bool(spec.get('panic_screen')),
+                   'entry_probe_no_bars': bool(spec.get('entry_probe_no_bars')),
                    'payload_sha256': sha256_file(image), 'payload_bytes': image.stat().st_size, 'hardware_tested': False}
     report.write_text(json.dumps(data_report, indent=2) + '\n')
     shutil.rmtree(stage)
