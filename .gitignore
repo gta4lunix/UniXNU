@@ -50,3 +50,6 @@ __pycache__/
 .env
 local.toml
 unixnu.local.toml
+
+# Optional local firmware splash art
+/package/UniXNUPkg/Include/Gta4lBootLogoData.h

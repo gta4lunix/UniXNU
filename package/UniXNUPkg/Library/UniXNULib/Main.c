@@ -8,8 +8,31 @@
 #include "Internal.h"
 
 #include <Protocol/SerialIo.h>
+#include <Library/UniXNUBootSplash.h>
 
 STATIC EFI_SERIAL_IO_PROTOCOL  *mSerial;
+STATIC BOOLEAN                 mBootSplashVisible;
+
+STATIC
+BOOLEAN
+BootSplashRequested (CONST UNIXNU_ENTRY *Entry)
+{
+  STATIC CONST CHAR16 Token[] = L"gta4l-boot-logo=1";
+  CONST CHAR16        *Arg;
+  UINTN               Length = ARRAY_SIZE (Token) - 1;
+
+  if ((Entry->Type != UniXNUEntryXnu) || (Entry->Args == NULL)) {
+    return FALSE;
+  }
+  for (Arg = Entry->Args; *Arg != 0; Arg++) {
+    if (((Arg == Entry->Args) || (Arg[-1] == L' ') || (Arg[-1] == L'\t')) &&
+        (StrnCmp (Arg, Token, Length) == 0) &&
+        ((Arg[Length] == L' ') || (Arg[Length] == L'\t') || (Arg[Length] == 0))) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
 
 VOID
 UniXNULogInit (
@@ -32,6 +55,10 @@ UniXNULog (
   CHAR8    Line[256];
   UINTN    Prefix;
   UINTN    Size;
+
+  if (mBootSplashVisible) {
+    return;
+  }
 
   Prefix = AsciiSPrint (Line, sizeof (Line), "UNIXNU: ");
   VA_START (Args, Format);
@@ -154,7 +181,9 @@ UniXNURun (
       continue;
     }
 
+    mBootSplashVisible = BootSplashRequested (&BootCopy) && UniXNUShowBootSplash ();
     Status = UniXNUBootEntry (ImageHandle, &Config, &BootCopy);
+    mBootSplashVisible = FALSE;
     if ((Entry->Type == UniXNUEntryAction) && (Entry->Action == UniXNUActionExit)) {
       return EFI_SUCCESS;
     }
