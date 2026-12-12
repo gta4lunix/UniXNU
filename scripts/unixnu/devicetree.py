@@ -292,6 +292,18 @@ def platform_node(name, table):
     return node(name, properties, children)
 
 
+def root_volume(config, options):
+    """The OS profile owns the root volume identity; a payload override must agree."""
+    profile = config.get('root', {}).get('os_volume_uuid')
+    declared = options.get('root_match_volume_uuid')
+    if not profile:
+        return declared
+    profile = str(uuid.UUID(profile)).upper()
+    if declared and str(uuid.UUID(declared)).upper() != profile:
+        raise Error('payload.adt root_match_volume_uuid differs from the OS profile root.os_volume_uuid')
+    return profile
+
+
 def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon=False, root_policies=False):
     root = read_fdt(Path(dtb).read_bytes())
     entries = list(root.walk())
@@ -357,8 +369,8 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
             reserved += struct.pack('<QQ', base, size)
         if reserved:
             chosen.append(('darwinboot-memory-outside-kept', reserved))
-    if options.get('root_match_volume_uuid'):
-        volume = str(uuid.UUID(options['root_match_volume_uuid'])).upper()
+    volume = root_volume(config, options)
+    if volume:
         chosen.append(('root-matching', ('<dict><key>IOProviderClass</key><string>IOMedia</string>'
                        '<key>IOPropertyMatch</key><dict><key>UUID</key><string>' + volume + '</string></dict></dict>\0').encode()))
     if data and not options.get('persistent_data'):

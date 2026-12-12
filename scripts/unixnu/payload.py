@@ -234,6 +234,13 @@ def build(ctx, kernel=None):
             raise Error(f'trust cache not found: {trust}')
         if allowed and not owner_trust and sha256_file(trust) not in allowed:
             raise Error(f'{trust} is not one of the trust caches this board accepts (board.toml [payload] trust_cache_sha256)')
+        if owner_trust:
+            report = trust.parent / 'inputs.json'
+            expected = ctx.board.get('ipsw', {}).get('build')
+            if report.is_file() and expected:
+                recorded = json.loads(report.read_text()).get('build')
+                if recorded and recorded != expected:
+                    raise Error(f'trust cache inputs are for {recorded}, not the {expected} payload')
     data = expand(args.data_ramdisk) if getattr(args, 'data_ramdisk', None) else None
     check_data_input(ctx, data)
     if data and not data.is_file():
