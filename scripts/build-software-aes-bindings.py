@@ -3,10 +3,12 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'kits/XnuPrelink'))
@@ -14,12 +16,23 @@ import native_prelink as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kernel_target import TRIPLE
 
+# The addresses in scripts/data/native-aes-original-bindings.S were measured
+# on this kernelcache. Another OS build needs its own audit, not this table.
+RECORDED_KERNELCACHE = 'f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7'
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--objects-dir', type=Path, default=ROOT / 'build/software-aes')
 args = parser.parse_args()
 
 audit_path = ROOT / 'build/image4-ignition/aes-interface-audit.json'
 recorded = ROOT / 'scripts/data/native-aes-original-bindings.S'
+profile = os.environ.get('UNIXNU_OS_PROFILE')
+if profile:
+    with open(profile, 'rb') as handle:
+        pinned = tomllib.load(handle)['kernel']['prelink']['kernelcache_sha256']
+    if pinned != RECORDED_KERNELCACHE and not audit_path.is_file():
+        raise SystemExit('the recorded AES bindings were measured on 21H461; '
+                         'this OS profile needs audit-aes-interface.py first')
 if not audit_path.is_file() and recorded.is_file():
     # Without the qualification evidence of the original kernelcache (kernel candidate, KDK annotations, live metadata),
     # bind with the recorded result of that audit. The addresses belong to the kernelcache pinned in board.toml.

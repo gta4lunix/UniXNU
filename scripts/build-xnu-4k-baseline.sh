@@ -225,7 +225,7 @@ if [ "$NATIVE_RAM_BLOCK" != 0 ] && [ "$NATIVE_RAM_BLOCK" != 1 ]; then
 fi
 # With source storage the RAM disk is part of the source storage archive, which also starts it.
 if [ "$NATIVE_RAM_BLOCK" = 1 ] && [ "${XNU_SOURCE_STORAGE:-0}" != 1 ]; then
-  if [ "${XNU_NATIVE_AES:-0}" != 1 ]; then
+  if [ "${XNU_NATIVE_AES:-0}" != 1 ] && [ "${XNU_NATIVE_RAM_BLOCK_STANDALONE:-0}" != 1 ]; then
     echo 'NativeRamBlock requires the qualified original storage/AES prelink closure' >&2
     exit 1
   fi
