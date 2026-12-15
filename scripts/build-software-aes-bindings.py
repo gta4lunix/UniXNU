@@ -16,24 +16,32 @@ import native_prelink as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kernel_target import TRIPLE
 
-# The addresses in scripts/data/native-aes-original-bindings.S were measured
-# on this kernelcache. Another OS build needs its own audit, not this table.
+# The recorded binding tables were measured on these original kernelcaches.
+# Another OS build needs its own audit, not one of these tables.
 RECORDED_KERNELCACHE = 'f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7'
+RECORDED_KERNELCACHES = {
+    RECORDED_KERNELCACHE: 'native-aes-original-bindings.S',
+    '6cbf58bc00841c3e76af9c6731a6435a788088b9497c0cd8d675b37fceb0e028':
+        'native-aes-original-bindings-22H390.S',
+}
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--objects-dir', type=Path, default=ROOT / 'build/software-aes')
 args = parser.parse_args()
 
 audit_path = ROOT / 'build/image4-ignition/aes-interface-audit.json'
-recorded = ROOT / 'scripts/data/native-aes-original-bindings.S'
+table = RECORDED_KERNELCACHE
 profile = os.environ.get('UNIXNU_OS_PROFILE')
 if profile:
     with open(profile, 'rb') as handle:
         pinned = tomllib.load(handle)['kernel']['prelink']['kernelcache_sha256']
-    if pinned != RECORDED_KERNELCACHE and not audit_path.is_file():
-        raise SystemExit('the recorded AES bindings were measured on 21H461; '
+    if pinned not in RECORDED_KERNELCACHES and not audit_path.is_file():
+        raise SystemExit('the recorded AES bindings cover 21H461 and 22H390; '
                          'this OS profile needs audit-aes-interface.py first')
-if not audit_path.is_file() and recorded.is_file():
+    if pinned in RECORDED_KERNELCACHES:
+        table = pinned
+recorded = ROOT / 'scripts/data' / RECORDED_KERNELCACHES[table]
+if (table != RECORDED_KERNELCACHE or not audit_path.is_file()) and recorded.is_file():
     # Without the qualification evidence of the original kernelcache (kernel candidate, KDK annotations, live metadata),
     # bind with the recorded result of that audit. The addresses belong to the kernelcache pinned in board.toml.
     out = args.objects_dir
