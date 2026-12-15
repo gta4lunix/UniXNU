@@ -15,7 +15,6 @@
 # Open before this profile can build or boot:
 #   kernel.prelink early_security_init and roots (22H390 kernelcache)
 #   payload text_fixups and trust caches (22H390 dyld cache / trust caches)
-#   adt product values (22H390 DeviceTree.j171ap.im4p)
 #   abi archive pins (IOGPUFamily, IOHIDFamily 2115.140.4.703.2,
 #   IOMobileGraphicsFamily)
 #   patches/xnu/series: the XnuPrelink 11417 security-init and sparse-index
@@ -68,10 +67,21 @@ commit = "7edb88fbae296fb7c8ce2f64e115e116e566d51c"
 
 ["adt"]
 
+# Identity measured from the 22H390 DeviceTree.j171ap.im4p (root, product and
+# product/audio). The board's DTS keeps its own compatible strings after the
+# configured J171AP entry.
+["adt"."root"]
+
+["adt"."root"."string"]
+"model" = "iPad7,11"
+"target-type" = "J171"
+"compatible" = "J171AP"
+
 ["adt"."chosen"]
 
 ["adt"."chosen"."string"]
 "osenvironment" = "main"
+"crypto-hash-method" = "sha2-384"
 
 # Development-fused, undemoted identity: mobileactivationd activates locally
 # without an activation record and SpringBoard leaves the Setup lock screen.
@@ -80,6 +90,32 @@ commit = "7edb88fbae296fb7c8ce2f64e115e116e566d51c"
 "effective-production-status-ap" = 0
 "certificate-security-mode" = 1
 "effective-security-mode-sep" = 1
+"amfi-only-platform-code" = 1
+
+["adt"."product"]
+
+["adt"."product"."string"]
+"product-name" = "iPad (7th generation)"
+"product-description" = "iPad (7th generation)"
+"artwork-device-idiom" = "pad"
+"artwork-display-gamut" = "sRGB"
+"compatible-device-fallback" = "iPad7,5"
+
+["adt"."product"."u32"]
+"artwork-device-subtype" = 0
+"artwork-scale-factor" = 2
+
+["adt"."product"."bytes"]
+"product-id" = "4d013e8fae976e61a7b3b69cdb5a015fa7ff04bb"
+
+["adt"."product"."audio"]
+
+["adt"."product"."audio"."u32"]
+"wireless-splitter" = 1
+"supports-always-listening" = 1
+"supports-advanced-vp-chatflavor" = 1
+"supports-auto-mic-mode" = 0
+"supports-spatial-facetime" = 1
 
 [userdata]
 # Disk images of this OS, in window order; the device sets the partition geometry.
