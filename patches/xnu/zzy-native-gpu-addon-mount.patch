@@ -1,8 +1,8 @@
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
-index a5ff474..4704203 100644
+index c0e1d88..e06ea77 100644
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -7193,6 +7193,323 @@ uint64_t native_owner_data_seed_base, native_owner_data_seed_size;
+@@ -7315,6 +7315,323 @@ uint64_t native_owner_data_seed_base, native_owner_data_seed_size;
  uint8_t native_owner_data_seed_sha256[32];
  char native_owner_data_device_path[64];
  
@@ -326,7 +326,7 @@ index a5ff474..4704203 100644
  static int
  native_owner_data_prepare(proc_t p, user_addr_t scratch)
  {
-@@ -7251,6 +7566,7 @@ native_owner_data_prepare(proc_t p, user_addr_t scratch)
+@@ -7373,6 +7690,7 @@ native_owner_data_prepare(proc_t p, user_addr_t scratch)
  	if (actual != device || (vfs_flags(data_mount) & MNT_RDONLY) ||
  	    strcmp(vfs_statfs(data_mount)->f_fstypename, "apfs")) error = EINVAL;
  	if (!error) native_owner_data_stage = 4;
@@ -335,19 +335,20 @@ index a5ff474..4704203 100644
  	if (data_root) vnode_put(data_root);
  	native_owner_data_status = error;
 diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
-index 412f9ec..4466a64 100644
+index 412f9ec..fdca1cd 100644
 --- a/bsd/miscfs/bindfs/bind_vfsops.c
 +++ b/bsd/miscfs/bindfs/bind_vfsops.c
-@@ -78,6 +78,8 @@
+@@ -78,6 +78,9 @@
  
  #include "bindfs.h"
  
 +volatile int native_bindfs_boot_mount = 0;
++vnode_t native_bindfs_boot_source_vp = NULLVP;
 +
  #define BINDFS_ENTITLEMENT "com.apple.private.bindfs-allow"
  
  #define SIZEOF_MEMBER(type, member) (sizeof(((type *)0)->member))
-@@ -139,8 +141,9 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
+@@ -139,8 +142,9 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
  		return ENOTSUP;
  	}
  
@@ -359,11 +360,60 @@ index 412f9ec..4466a64 100644
  		return EPERM;
  	}
  
-@@ -230,6 +233,9 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
+@@ -161,21 +165,34 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
+ 		goto error;
+ 	}
+ 
+-	error = vnode_lookup(data, 0, &lowerrootvp, ctx);
+-	if (error) {
+-		BINDFSERROR("lookup of %s failed error: %d\n", data, error);
+-		goto error;
+-	}
++	if (native_bindfs_boot_source_vp != NULLVP) {
++		/* Boot-time mount of an already resolved directory vnode (kern_exec.c native_staged_apps_prepare), which is no
++		 * longer reachable by path once the owner Data volume covers it. The caller transfers its iocount. */
++		lowerrootvp = native_bindfs_boot_source_vp;
++		native_bindfs_boot_source_vp = NULLVP;
++		error = vnode_ref(lowerrootvp);
++		vnode_put(lowerrootvp);
++		if (error) {
++			lowerrootvp = NULL;
++			goto error;
++		}
++	} else {
++		error = vnode_lookup(data, 0, &lowerrootvp, ctx);
++		if (error) {
++			BINDFSERROR("lookup of %s failed error: %d\n", data, error);
++			goto error;
++		}
+ 
+-	/* lowervrootvp has an iocount after vnode_lookup, drop that for a usecount.
+-	 *  Keep this to signal what we want to keep around the thing we are mirroring.
+-	 *  Drop it in unmount.*/
+-	error = vnode_ref(lowerrootvp);
+-	vnode_put(lowerrootvp);
+-	if (error) {
+-		// If vnode_ref failed, then bind it out so it can't be used anymore in cleanup.
+-		lowerrootvp = NULL;
+-		goto error;
++		/* lowervrootvp has an iocount after vnode_lookup, drop that for a usecount.
++		 *  Keep this to signal what we want to keep around the thing we are mirroring.
++		 *  Drop it in unmount.*/
++		error = vnode_ref(lowerrootvp);
++		vnode_put(lowerrootvp);
++		if (error) {
++			// If vnode_ref failed, then bind it out so it can't be used anymore in cleanup.
++			lowerrootvp = NULL;
++			goto error;
++		}
+ 	}
+ 
+ 	BINDFSDEBUG("mount %s\n", data);
+@@ -230,6 +247,9 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
  	sp->f_flags = flags;
  
  	xmp->bindm_flags = BINDM_CASEINSENSITIVE; /* default to case insensitive */
-+	if (native_bindfs_boot_mount) {
++	if (native_bindfs_boot_mount == 1) {
 +		xmp->bindm_flags |= BINDM_FORCE_ROOT;
 +	}
  
@@ -373,9 +423,9 @@ diff --git a/bsd/miscfs/bindfs/bind_vnops.c b/bsd/miscfs/bindfs/bind_vnops.c
 index 8609009..0c659c7 100644
 --- a/bsd/miscfs/bindfs/bind_vnops.c
 +++ b/bsd/miscfs/bindfs/bind_vnops.c
-@@ -105,5 +105,13 @@ bindfs_getattr(struct vnop_getattr_args * args)
+@@ -105,6 +105,14 @@ bindfs_getattr(struct vnop_getattr_args * args)
  		vnode_put(lowervp);
-
+ 
  		if (error == 0) {
 +			if (MOUNTTOBINDMOUNT(vnode_mount(args->a_vp))->bindm_flags & BINDM_FORCE_ROOT) {
 +				if (VATTR_IS_ACTIVE(args->a_vap, va_uid)) {
@@ -392,13 +442,13 @@ diff --git a/bsd/miscfs/bindfs/bindfs.h b/bsd/miscfs/bindfs/bindfs.h
 index c3bebc8..4555530 100644
 --- a/bsd/miscfs/bindfs/bindfs.h
 +++ b/bsd/miscfs/bindfs/bindfs.h
-@@ -81,4 +81,7 @@
+@@ -81,6 +81,9 @@
  //#define BINDFS_DEBUG 0
-
+ 
  #define BINDM_CACHE 0x0001
 +/* Owner boot overlay (native_bindfs_boot_mount): report every file as owned by root:wheel. The backing directory is owner data made
 + * without root; launchd and the loader expect system-directory content to be root owned. Mode bits are left as they are. */
 +#define BINDM_FORCE_ROOT 0x80000000ULL
  #define BINDM_CASEINSENSITIVE 0x0000000000000002
-
+ 
  typedef int (*vop_t)(void *);
