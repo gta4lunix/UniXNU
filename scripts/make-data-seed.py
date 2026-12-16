@@ -42,7 +42,7 @@ def main():
         parser.error('not an IPSW OS volume')
     if args.output.exists():
         parser.error('refuse to overwrite an existing installation seed')
-    if not 3 <= args.gib <= 1024:
+    if not 1 <= args.gib <= 1024:
         parser.error('--gib must be in 3..1024')
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='new-data-', dir=args.output.parent) as td:

@@ -234,6 +234,13 @@ def build(ctx, kernel=None):
             raise Error(f'trust cache not found: {trust}')
         if allowed and not owner_trust and sha256_file(trust) not in allowed:
             raise Error(f'{trust} is not one of the trust caches this board accepts (board.toml [payload] trust_cache_sha256)')
+        if owner_trust:
+            report = trust.parent / 'inputs.json'
+            expected = ctx.board.get('ipsw', {}).get('build')
+            if report.is_file() and expected:
+                recorded = json.loads(report.read_text()).get('build')
+                if recorded and recorded != expected:
+                    raise Error(f'trust cache inputs are for {recorded}, not the {expected} payload')
     data = expand(args.data_ramdisk) if getattr(args, 'data_ramdisk', None) else None
     check_data_input(ctx, data)
     if data and not data.is_file():
@@ -287,6 +294,10 @@ def build(ctx, kernel=None):
             if spec.get('entry_probe_reset_before'):
                 # At the call site, without making the call (and without the delay).
                 probe.append('--reset-before')
+        if spec.get('entry_probe_panic_cave'):
+            # The entry padding after the probe caves is smaller than the panic
+            # screen on some kernels; the board names a larger verified cave.
+            probe += ['--panic-cave', str(spec['entry_probe_panic_cave'])]
         script = ctx.tree / spec.get('entry_probe_script', 'scripts/patch-xnu-entry-probe.py')
         run(['python3', script, payloads / 'kernel.macho', *screen, *bars, *probe],
             cwd=ctx.tree, env=dict(os.environ, UNIXNU_UEFI=str(ctx.uefi or '')), log_file=ctx.logs / 'payload-patch.log')

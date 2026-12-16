@@ -292,6 +292,18 @@ def platform_node(name, table):
     return node(name, properties, children)
 
 
+def root_volume(config, options):
+    """The OS profile owns the root volume identity; a payload override must agree."""
+    profile = config.get('root', {}).get('os_volume_uuid')
+    declared = options.get('root_match_volume_uuid')
+    if not profile:
+        return declared
+    profile = str(uuid.UUID(profile)).upper()
+    if declared and str(uuid.UUID(declared)).upper() != profile:
+        raise Error('payload.adt root_match_volume_uuid differs from the OS profile root.os_volume_uuid')
+    return profile
+
+
 def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon=False, root_policies=False):
     root = read_fdt(Path(dtb).read_bytes())
     entries = list(root.walk())
@@ -323,8 +335,8 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
         raise Error('Pass --unique-chip-id HEX for this board')
     if options.get('owned_memory_size'):
         size = int(str(options['owned_memory_size']), 0)
-        if not 0x10000000 <= size <= 0x200000000 or size % 0x200000:
-            raise Error('Owned memory must be 256 MiB to 8 GiB in 2 MiB steps')
+        if not 0x10000000 <= size <= 0x400000000 or size % 0x200000:
+            raise Error('Owned memory must be 256 MiB to 16 GiB in 2 MiB steps')
         chosen.append(('darwinboot-memory-size', struct.pack('<Q', size)))
     # A table DarwinBoot fills with the ranges of the window the kernel must not use (gaps between DRAM banks, memory the firmware
     # keeps). With it the window may span more than one run of free memory; only an OS profile whose XNU reads the property sets it.
@@ -357,8 +369,8 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
             reserved += struct.pack('<QQ', base, size)
         if reserved:
             chosen.append(('darwinboot-memory-outside-kept', reserved))
-    if options.get('root_match_volume_uuid'):
-        volume = str(uuid.UUID(options['root_match_volume_uuid'])).upper()
+    volume = root_volume(config, options)
+    if volume:
         chosen.append(('root-matching', ('<dict><key>IOProviderClass</key><string>IOMedia</string>'
                        '<key>IOPropertyMatch</key><dict><key>UUID</key><string>' + volume + '</string></dict></dict>\0').encode()))
     if data and not options.get('persistent_data'):

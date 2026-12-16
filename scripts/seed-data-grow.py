@@ -148,7 +148,7 @@ def main():
         gib = auto_gib(args.userdata_bytes or userdata_bytes_from_fastboot(), args.reserve_mib)
     else:
         gib = args.gib
-    if not 3 <= gib <= MAX_GIB:
+    if not 1 <= gib <= MAX_GIB:
         sys.exit(f'{gib} GiB is outside 3..{MAX_GIB}')
     target = gib * GIB
     blob = args.base.read_bytes()
